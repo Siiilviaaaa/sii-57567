@@ -4,16 +4,19 @@ PROJECT (TENIS)
 INCLUDE_DIRECTORIES(${PROJECT_SOURCE_DIR}/include)
 
 SET(COMMON_SRCS
-    src/Mundo.cpp
     src/Esfera.cpp
     src/Plano.cpp
     src/Raqueta.cpp
     src/Vector2D.cpp
 )
 
-ADD_EXECUTABLE(tenis src/tenis.cpp ${COMMON_SRCS})
+ADD_EXECUTABLE(servidor src/servidor.cpp src/MundoServidor.cpp ${COMMON_SRCS})
 
-TARGET_LINK_LIBRARIES(tenis glut GL GLU)
+TARGET_LINK_LIBRARIES(servidor glut GL GLU pthread)
+
+ADD_EXECUTABLE(cliente src/cliente.cpp src/MundoCliente.cpp ${COMMON_SRCS})
+
+TARGET_LINK_LIBRARIES(cliente glut GL GLU)
 
 ADD_EXECUTABLE(logger src/logger.cpp)
 

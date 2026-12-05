@@ -2,7 +2,7 @@
 //
 //////////////////////////////////////////////////////////////////////
 #include <fstream>
-#include "Mundo.h"
+#include "MundoCliente.h"
 #include "glut.h"
 
 #include <stdlib.h>
@@ -13,10 +13,12 @@
 //INCLUIR LIBRERIAS PARA LA FIFO
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/types.h>
 
 //LIBRERIAS MEMORIA COMPARTIDA
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include "DatosMemCompartida.h"
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -29,9 +31,15 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-	if (FIFO>0){
-	close(FIFO);
+	if (tub_coordenadas > 0) {
+        close(tub_coordenadas);
+    }
+    
+    if (tub_comandos > 0) {
+    close(tub_comandos);
 	}
+unlink("fifo_comandos");
+
 }
 
 void CMundo::InitGL()
@@ -124,64 +132,79 @@ void CMundo::OnDraw()
 }
 
 void CMundo::OnTimer(int value)
-{	
-	jugador1.Mueve(0.025f);
-	jugador2.Mueve(0.025f);
-	esfera.Mueve(0.025f);
-	int i;
-	for(i=0;i<paredes.size();i++)
-	{
-		paredes[i].Rebota(esfera);
-		paredes[i].Rebota(jugador1);
-		paredes[i].Rebota(jugador2);
-	}
+{
+/*
+jugador1.Mueve(0.025f);
+        jugador2.Mueve(0.025f);
+        esfera.Mueve(0.025f);
+        int i;
+        for(i=0;i<paredes.size();i++)
+        {
+                paredes[i].Rebota(esfera);
+                paredes[i].Rebota(jugador1);
+                paredes[i].Rebota(jugador2);
+        }
 
-	jugador1.Rebota(esfera);
-	jugador2.Rebota(esfera);
-	if(fondo_izq.Rebota(esfera))
-	{
-		esfera.centro.x=0;
-		esfera.centro.y=rand()/(float)RAND_MAX;
-		esfera.velocidad.x=2+2*rand()/(float)RAND_MAX;
-		esfera.velocidad.y=2+2*rand()/(float)RAND_MAX;
-		puntos2++;
-		
-	//DATOS NUEVOS POR LA TUBERIA:
-	char puntos_fifo[100];
-	int n = sprintf(puntos_fifo, "Jugador 1: %d | Jugador 2: %d",puntos1,puntos2);
-	write(FIFO,puntos_fifo,n);
-	
-	//COMPROBAR GANADOR (3 PUNTOS)
-	if (puntos2>=3)
-	{
-		close(FIFO);
-		exit(0);
-	}
-	
-	}
+        jugador1.Rebota(esfera);
+        jugador2.Rebota(esfera);
+        if(fondo_izq.Rebota(esfera))
+        {
+                esfera.centro.x=0;
+                esfera.centro.y=rand()/(float)RAND_MAX;
+                esfera.velocidad.x=2+2*rand()/(float)RAND_MAX;
+                esfera.velocidad.y=2+2*rand()/(float)RAND_MAX;
+                puntos2++;
+ //DATOS NUEVOS POR LA TUBERIA:
+        char puntos_fifo[100];
+        int n = sprintf(puntos_fifo, "Jugador 1: %d | Jugador 2>
+        write(FIFO,puntos_fifo,n);
 
-	if(fondo_dcho.Rebota(esfera))
-	{
-		esfera.centro.x=0;
-		esfera.centro.y=rand()/(float)RAND_MAX;
-		esfera.velocidad.x=-2-2*rand()/(float)RAND_MAX;
-		esfera.velocidad.y=-2-2*rand()/(float)RAND_MAX;
-		puntos1++;
-		
-	//DATOS NUEVOS POR LA TUBERIA:
-	char puntos_fifo[100];
-	int n = sprintf(puntos_fifo, "Jugador 1: %d | Jugador 2: %d",puntos1,puntos2);
-	write(FIFO,puntos_fifo,n);
-	
-	//COMPROBAR GANADOR (3 PUNTOS)
-	if (puntos1>=3)
-	{
-		close(FIFO);
-		exit(0);
-	}
-	
-	}
-	
+        //COMPROBAR GANADOR (3 PUNTOS)
+        if (puntos2>=3)
+        {
+                close(FIFO);
+                exit(0);
+        }
+
+        }
+
+        if(fondo_dcho.Rebota(esfera))
+        {
+                esfera.centro.x=0;
+                esfera.centro.y=rand()/(float)RAND_MAX;
+                esfera.velocidad.x=-2-2*rand()/(float)RAND_MAX;
+                esfera.velocidad.y=-2-2*rand()/(float)RAND_MAX;
+                puntos1++;
+//DATOS NUEVOS POR LA TUBERIA:
+        char puntos_fifo[100];
+        int n = sprintf(puntos_fifo, "Jugador 1: %d | Jugador 2>
+        write(FIFO,puntos_fifo,n);
+
+        //COMPROBAR GANADOR (3 PUNTOS)
+        if (puntos1>=3)
+        {
+                close(FIFO);
+                exit(0);
+        }
+
+        }
+*/
+
+
+//RECIBIR DATOS DE SERVIDOR
+char cad[200];
+
+int n = read(tub_coordenadas, cad, sizeof(cad));
+if (n > 0)
+{
+
+sscanf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
+           &esfera.centro.x, &esfera.centro.y,
+           &jugador1.x1, &jugador1.y1, &jugador1.x2, &jugador1.y2,
+           &jugador2.x1, &jugador2.y1, &jugador2.x2, &jugador2.y2,
+           &puntos1, &puntos2);
+
+
 // ACTUALIZAR DATOS
 datos->esfera = esfera;
 datos->raqueta1 = jugador1;
@@ -191,23 +214,27 @@ if (datos->accion == 1)
     OnKeyboardDown('w', 0, 0);
 else if (datos->accion == -1)
     OnKeyboardDown('s', 0, 0);
-else
-    jugador1.velocidad.y = 0;
+}
 
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
+/*
 	switch(key)
 	{
-//	case 'a':jugador1.velocidad.x=-1;break;
-//	case 'd':jugador1.velocidad.x=1;break;
+	case 'a':jugador1.velocidad.x=-1;break;
+	case 'd':jugador1.velocidad.x=1;break;
 	case 's':jugador1.velocidad.y=-4;break;
 	case 'w':jugador1.velocidad.y=4;break;
 	case 'l':jugador2.velocidad.y=-4;break;
 	case 'o':jugador2.velocidad.y=4;break;
-
 	}
+	*/
+	
+char cad[10];
+sprintf(cad, "%c", key);
+write(tub_comandos, cad, strlen(cad) + 1);
 }
 
 void CMundo::Init()
@@ -272,7 +299,11 @@ if (direccion == MAP_FAILED)
 
 // ASIGNAR LA DIRECCION AL PUNTERO
 datos = (DatosMemCompartida *)direccion;
-	
-//AÑADIR LA FIFO
-FIFO=open("fifo",O_WRONLY);
+
+//ABRIR LA TUBERIA DE COORDENADAS EN MOODO LECTURA
+tub_coordenadas = open("fifo_coordenadas", O_RDONLY);
+
+//CREAR Y ABRIR LA TUBERIA DE COMANDOS
+mkfifo("fifo_comandos", 0666);
+tub_comandos = open("fifo_comandos", O_WRONLY);
 }
