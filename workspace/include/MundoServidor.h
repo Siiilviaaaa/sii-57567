@@ -15,6 +15,11 @@
 #include "Esfera.h"
 #include "Raqueta.h"
 //#include "DatosMemCompartida.h"
+#include "Socket.h"
+
+#include <vector>
+#include <string>
+
 
 class CMundo
 {
@@ -39,14 +44,14 @@ public:
 	int puntos2;
 	int FIFO;
 	
-	//DatosMemCompartida *datos;
+	Socket servidor;
+	std::vector<Socket> conexiones;
+	std::vector<std::string> nombres;
 
-	int tub_coordenadas;
-	int tub_comandos;
-	
 	pthread_t thid1;
-	
-	void RecibeComandosJugador();
+
+	void GestionaConexiones();
+	void RecibeComandosJugador(int indice);
 	
 };
 

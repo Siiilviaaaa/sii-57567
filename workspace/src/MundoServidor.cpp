@@ -21,7 +21,7 @@
 
 //LIBRERA THREAD
 #include <pthread.h>
-void* hilo_comandos(void* d);
+void* hilo_conexiones(void* d);
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -34,20 +34,16 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-	if (FIFO>0){
-	close(FIFO);
-	}
-	
-	if (tub_coordenadas > 0) {
-        close(tub_coordenadas);
+    if (FIFO > 0) {
+        close(FIFO);
     }
 
-    if (tub_comandos > 0) {
-        close(tub_comandos);
+    for (int i = 0; i < conexiones.size(); i++)
+    {
+        conexiones[i].Close();
     }
 
-    unlink("fifo_coordenadas");
-    unlink("fifo_comandos");
+    servidor.Close();
 }
 
 void CMundo::InitGL()
@@ -173,7 +169,6 @@ void CMundo::OnTimer(int value)
 		close(FIFO);
 		exit(0);
 	}
-	
 	}
 
 	if(fondo_dcho.Rebota(esfera))
@@ -198,20 +193,6 @@ void CMundo::OnTimer(int value)
 
 	}
 
-/*
-// ACTUALIZAR DATOS
-datos->esfera = esfera;
-datos->raqueta1 = jugador1;
-
-// EJECUTAR BOT
-if (datos->accion == 1)
-    OnKeyboardDown('w', 0, 0);
-else if (datos->accion == -1)
-    OnKeyboardDown('s', 0, 0);
-else
-    jugador1.velocidad.y = 0;
-*/
-
 //ENVIAR CORDENADAS A CLIENTE
 char cad[200];
 
@@ -221,7 +202,10 @@ sprintf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d",
         jugador2.x1, jugador2.y1, jugador2.x2, jugador2.y2,
         puntos1, puntos2);
 
-write(tub_coordenadas, cad, strlen(cad) + 1);
+for (int i = 0; i < conexiones.size(); i++)
+{
+    conexiones[i].Send(cad, strlen(cad) + 1);
+}
 
 }
 
@@ -269,75 +253,101 @@ void CMundo::Init()
 	jugador2.g=0;
 	jugador2.x1=6;jugador2.y1=-1;
 	jugador2.x2=6;jugador2.y2=1;
-
-
-/*
-// CREAR FICHERO DE MEMORIA COMPARTIDA
-int fd_mem = open("/tmp/tenis_memoria", O_RDWR | O_CREAT, 0666);
-
-if (fd_mem == -1)
-{
-    perror("Error al abrir el fichero de memoria compartida");
-    exit(1);
-}
-
-if (ftruncate(fd_mem, sizeof(DatosMemCompartida)) == -1)
-{
-    perror("Error en ftruncate");
-    close(fd_mem);
-    exit(1);
-}
-
-// PROYECTAR EL FICHERO EN MEMORIA
-void *direccion = mmap(NULL, sizeof(DatosMemCompartida),
-                       PROT_READ | PROT_WRITE,
-                       MAP_SHARED, fd_mem, 0);
-
-close(fd_mem);
-
-if (direccion == MAP_FAILED)
-{
-    perror("Error en mmap");
-    exit(1);
-}
-
-// ASIGNAR LA DIRECCION AL PUNTERO
-datos = (DatosMemCompartida *)direccion;
-*/
 	
 //AÑADIR LA FIFO
 FIFO=open("fifo",O_WRONLY);
 
-//ABRIRR LA TUB CORDENADAS EN MODO ESCRITURA
-mkfifo("fifo_coordenadas", 0666);
-tub_coordenadas = open("fifo_coordenadas", O_WRONLY);
+// Inicializar el socket del servidor
+char ip[] = "127.0.0.1";
+servidor.InitServer(ip, 6000);
 
-//ABRIR LA TUB COMANDOS EN MODO LECTURA
-mkfifo("fifo_comandos", 0666);
-tub_comandos = open("fifo_comandos", O_RDONLY);
-
-//HILOS
-pthread_create(&thid1, NULL, hilo_comandos, this);
+// Crear el hilo que gestiona las conexiones
+pthread_create(&thid1, NULL, hilo_conexiones, this);
 }
+
+void* hilo_conexiones(void* d)
+{
+    CMundo* p = (CMundo*) d;
+    p->GestionaConexiones();
+    return NULL;
+}
+
+struct DatosHilo {
+    CMundo* mundo;
+    int indice;
+};
 
 void* hilo_comandos(void* d)
 {
-      CMundo* p=(CMundo*) d;
-      p->RecibeComandosJugador();
-      return NULL;
+    DatosHilo* datos = (DatosHilo*) d;
+
+    CMundo* p = datos->mundo;
+    int indice = datos->indice;
+
+    delete datos;
+
+    p->RecibeComandosJugador(indice);
+    return NULL;
 }
 
-void CMundo::RecibeComandosJugador()
+void CMundo::RecibeComandosJugador(int indice)
 {
-     while (1) {
-            usleep(10);
-            char cad[100];
-            read(tub_comandos, cad, sizeof(cad));
-            unsigned char key;
-            sscanf(cad,"%c",&key);
-            if(key=='s')jugador1.velocidad.y=-4;
-            if(key=='w')jugador1.velocidad.y=4;
-            if(key=='l')jugador2.velocidad.y=-4;
-            if(key=='o')jugador2.velocidad.y=4;
-      }
+    while (1)
+    {
+        usleep(10);
+
+        char cad[100];
+        int n = conexiones[indice].Receive(cad, 1);
+
+        if (n <= 0)
+        {
+            break;
+        }
+
+        unsigned char key = cad[0];
+
+        if (indice == 0)
+        {
+            if (key == 's') jugador1.velocidad.y = -4;
+            if (key == 'w') jugador1.velocidad.y = 4;
+        }
+        else if (indice == 1)
+        {
+            if (key == 'l') jugador2.velocidad.y = -4;
+            if (key == 'o') jugador2.velocidad.y = 4;
+        }
+    }
+}
+
+void CMundo::GestionaConexiones()
+{
+    while (1)
+    {
+        Socket nueva = servidor.Accept();
+        
+        char nom[100];
+        int n = nueva.Receive(nom, sizeof(nom) - 1);
+
+        if (n <= 0) {
+            nueva.Close();
+            continue;
+        }
+
+        nom[n] = '\0';
+
+        conexiones.push_back(nueva);
+        nombres.push_back(nom);
+
+        int indice = conexiones.size() - 1;
+
+        printf("Cliente conectado: %s\n", nom);
+
+        DatosHilo* datos = new DatosHilo;
+        datos->mundo = this;
+        datos->indice = indice;
+
+        pthread_t hilo;
+        pthread_create(&hilo, NULL, hilo_comandos, datos);
+        pthread_detach(hilo);
+    }
 }
